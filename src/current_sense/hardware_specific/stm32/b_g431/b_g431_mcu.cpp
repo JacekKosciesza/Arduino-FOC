@@ -171,6 +171,9 @@ void* _configureADCLowSide(const void* driver_params, const int pinA,const int p
   Stm32CurrentSenseParams* params = new Stm32CurrentSenseParams {
     .pins = { pinA, pinB, pinC },
     .adc_voltage_conv = (_ADC_VOLTAGE) / (_ADC_RESOLUTION),
+    // _driverSyncLowSide() looks this up with _adcToIndex(); left unset it was a null
+    // pointer, dereferenced there.
+    .adc_handle = &hadc1,
     .timer_handle = ((STM32DriverParams*)driver_params)->timers_handle[0],
   };
 
