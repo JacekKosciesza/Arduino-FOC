@@ -15,11 +15,16 @@
 
 #if defined(ESP_H) && defined(ARDUINO_ARCH_ESP32) && defined(SOC_MCPWM_SUPPORTED) && !defined(SIMPLEFOC_ESP32_USELEDC)
 
+#include "esp_idf_version.h"
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "esp_intr_alloc.h"
 #include "esp_heap_caps.h"
 #include "esp_pm.h"
 #include "soc/soc_caps.h"
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+#include "hal/mcpwm_ll.h"
+#endif
 #include "hal/mcpwm_hal.h"
 #include "hal/mcpwm_types.h"
 #include "driver/mcpwm_types.h"
@@ -36,6 +41,27 @@ typedef struct mcpwm_gpio_fault_t mcpwm_gpio_fault_t;
 typedef struct mcpwm_gpio_sync_src_t mcpwm_gpio_sync_src_t;
 typedef struct mcpwm_timer_sync_src_t mcpwm_timer_sync_src_t;
 
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+// ESP-IDF 6.x (arduino-esp32 4.x). Copied from
+// https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_driver_mcpwm/src/mcpwm_private.h
+// The SOC_MCPWM_*_PER_GROUP constants are gone; the counts now come from the low-level driver.
+struct mcpwm_group_t {
+    int group_id;            // group ID, index from 0
+    mcpwm_hal_context_t hal; // HAL instance is at group level
+    portMUX_TYPE spinlock;   // group level spinlock
+    uint32_t prescale;       // group prescale
+    uint32_t resolution_hz;  // MCPWM group clock resolution: clock_src_hz / clock_prescale = resolution_hz
+#if CONFIG_PM_ENABLE
+    esp_pm_lock_handle_t pm_lock; // power management lock
+#endif
+    soc_module_clk_t clk_src; // peripheral source clock
+    mcpwm_cap_timer_t *cap_timer; // mcpwm capture timers
+    mcpwm_timer_t *timers[MCPWM_LL_GET(TIMERS_PER_GROUP)]; // mcpwm timer array
+    mcpwm_oper_t *operators[MCPWM_LL_GET(OPERATORS_PER_GROUP)]; // mcpwm operator array
+    mcpwm_gpio_fault_t *gpio_faults[MCPWM_LL_GET(GPIO_FAULTS_PER_GROUP)]; // mcpwm fault detectors array
+    mcpwm_gpio_sync_src_t *gpio_sync_srcs[MCPWM_LL_GET(GPIO_SYNCHROS_PER_GROUP)];  // mcpwm gpio sync array
+};
+#else
 struct mcpwm_group_t {
     int group_id;            // group ID, index from 0
     int intr_priority;       // MCPWM interrupt priority
@@ -51,6 +77,7 @@ struct mcpwm_group_t {
     mcpwm_gpio_fault_t *gpio_faults[SOC_MCPWM_GPIO_FAULTS_PER_GROUP]; // mcpwm fault detectors array
     mcpwm_gpio_sync_src_t *gpio_sync_srcs[SOC_MCPWM_GPIO_SYNCHROS_PER_GROUP];  // mcpwm gpio sync array
 };
+#endif
 
 typedef enum {
     MCPWM_TIMER_FSM_INIT,
@@ -63,6 +90,11 @@ struct mcpwm_timer_t {
     mcpwm_timer_fsm_t fsm;  // driver FSM
     portMUX_TYPE spinlock;  // spin lock
     intr_handle_t intr;     // interrupt handle
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+    // NEW IN ESP-IDF 6.x. Without it every field below sits 4 bytes off, and
+    // on_full / user_data writes land in the wrong place: it compiles, then misbehaves.
+    int intr_priority;      // interrupt priority used by this timer
+#endif
     uint32_t resolution_hz; // resolution of the timer
     uint32_t peak_ticks;    // peak ticks that the timer could reach to
     mcpwm_timer_sync_src_t *sync_src;      // timer sync_src

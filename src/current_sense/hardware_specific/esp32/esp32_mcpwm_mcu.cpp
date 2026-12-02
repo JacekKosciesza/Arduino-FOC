@@ -62,6 +62,22 @@ float IRAM_ATTR _readADCVoltageLowSide(const int pin, const void* cs_params){
 }
 
 
+// SimpleFOC reads and writes fields of ESP-IDF's PRIVATE timer structure, copied into
+// mcpwm_private.h. If that copy does not match the ESP-IDF actually compiled in, the
+// fields below are read from the wrong place, silently. resolution_hz sits after the field
+// ESP-IDF 6 inserted, so it is a cheap test: a wrong layout reads a small number instead.
+static bool _mcpwmPrivateLayoutLooksRight(mcpwm_timer_t* t){
+  uint32_t want = _PWM_TIMEBASE_RESOLUTION_HZ;
+  uint32_t got = t->resolution_hz;
+  if (got < want / 2 || got > want * 2) {
+    SIMPLEFOC_ESP32_CS_DEBUG("ERROR: MCPWM private structure does not match this ESP-IDF "
+                             "(timer resolution read as " + String(got) + " Hz). "
+                             "Update mcpwm_private.h for ESP-IDF " + String(esp_get_idf_version()));
+    return false;
+  }
+  return true;
+}
+
 // function configuring low-side current sensing
 void* IRAM_ATTR _configureADCLowSide(const void* driver_params, const int pinA,const int pinB,const int pinC){
   // check if driver timer is already running
@@ -70,6 +86,7 @@ void* IRAM_ATTR _configureADCLowSide(const void* driver_params, const int pinA,c
   // is to start it and stop it
   ESP32MCPWMDriverParams *p = (ESP32MCPWMDriverParams*)driver_params;
   mcpwm_timer_t* t = (mcpwm_timer_t*) p->timers[0];
+  if (!_mcpwmPrivateLayoutLooksRight(t)) return SIMPLEFOC_CURRENT_SENSE_INIT_FAILED;
 
   // check if low side callback is already set
   // if it is, return error
@@ -162,6 +179,7 @@ void* IRAM_ATTR _driverSyncLowSide(void* driver_params, void* cs_params){
   ESP32MCPWMDriverParams *p = (ESP32MCPWMDriverParams*)driver_params;
   mcpwm_timer_t* t = (mcpwm_timer_t*) p->timers[0];
   int group_id = p->group_id;
+  if (!_mcpwmPrivateLayoutLooksRight(t)) return SIMPLEFOC_CURRENT_SENSE_INIT_FAILED;
 
   
   ESP32CurrentSenseParams *cs = (ESP32CurrentSenseParams*)cs_params;

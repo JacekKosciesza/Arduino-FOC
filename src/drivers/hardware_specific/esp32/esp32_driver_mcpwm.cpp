@@ -113,13 +113,13 @@
 #include "esp32_driver_mcpwm.h"
 
 // MCPWM driver hardware timer pointers
-mcpwm_timer_handle_t timers[2][3] = {NULL};
+mcpwm_timer_handle_t timers[SIMPLEFOC_MCPWM_GROUPS][3] = {NULL};
 // MCPWM timer periods configured (directly related to the pwm frequency)
-uint32_t pwm_periods[2][3];
+uint32_t pwm_periods[SIMPLEFOC_MCPWM_GROUPS][3];
 // how many pins from the groups 6 pins is used
-uint8_t group_pins_used[2] = {0};
+uint8_t group_pins_used[SIMPLEFOC_MCPWM_GROUPS] = {0};
 // last operator in the group
-mcpwm_oper_handle_t last_operator[2];
+mcpwm_oper_handle_t last_operator[SIMPLEFOC_MCPWM_GROUPS];
 
 void _notifyLowSideUsingComparator(int group_id){
   group_pins_used[group_id] +=1;
@@ -193,7 +193,7 @@ uint8_t _findNextTimer(int group){
 */
 int _findBestGroup(int no_pins, long pwm_freq, int* group, int* timer){
   // an empty group is always the best option
-  for(int i=0; i<SOC_MCPWM_GROUPS; i++){
+  for(int i=0; i<SIMPLEFOC_MCPWM_GROUPS; i++){
     if(!group_pins_used[i]){
       *group = i;
       *timer=0; // use the first timer in an empty group
@@ -208,7 +208,7 @@ int _findBestGroup(int no_pins, long pwm_freq, int* group, int* timer){
     // second best option is if there is a group with
     // pair number of pwms available as we can then
     // set the pwm frequency
-    for(int i=0; i<SOC_MCPWM_GROUPS; i++){
+    for(int i=0; i<SIMPLEFOC_MCPWM_GROUPS; i++){
       if(_hasAvailablePins(i, no_pins+1)) {
         *group=i;
         *timer = _findNextTimer(i);
@@ -216,7 +216,7 @@ int _findBestGroup(int no_pins, long pwm_freq, int* group, int* timer){
       }
     }
     // third best option is any group that has enough pins
-    for(int i=0; i<SOC_MCPWM_GROUPS; i++){
+    for(int i=0; i<SIMPLEFOC_MCPWM_GROUPS; i++){
       if(_hasAvailablePins(i, no_pins)) {
         *group=i;
         *timer = _findLastTimer(i);
@@ -230,7 +230,7 @@ int _findBestGroup(int no_pins, long pwm_freq, int* group, int* timer){
   // if not check if they can be separated in two groups
   if(no_pins == 2 || no_pins==4){
     // second best option is any group that has enough pins
-    for(int i=0; i<2; i++){
+    for(int i=0; i<SIMPLEFOC_MCPWM_GROUPS; i++){
       if(_hasAvailablePins(i, no_pins)) {
         *group=i;
         *timer = _findNextTimer(i);
@@ -252,16 +252,15 @@ int _findBestGroup(int no_pins, long pwm_freq, int* group, int* timer){
 // configuring center aligned pwm
 // More info here: https://docs.espressif.com/projects/esp-idf/en/v5.1.4/esp32/api-reference/peripherals/mcpwm.html#symmetric-dual-edge-active-low
 int _configureCenterAlign(mcpwm_gen_handle_t gena, mcpwm_cmpr_handle_t cmpa, bool inverted = false){
-    if(inverted)
-      return mcpwm_generator_set_actions_on_compare_event(gena,
-                      MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, cmpa, MCPWM_GEN_ACTION_HIGH),
-                      MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_DOWN, cmpa, MCPWM_GEN_ACTION_LOW),
-                      MCPWM_GEN_COMPARE_EVENT_ACTION_END());
-   else
-      return mcpwm_generator_set_actions_on_compare_event(gena,
-                      MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, cmpa, MCPWM_GEN_ACTION_LOW),
-                      MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_DOWN, cmpa, MCPWM_GEN_ACTION_HIGH),
-                      MCPWM_GEN_COMPARE_EVENT_ACTION_END());
+    // ESP-IDF 6 removed the variadic mcpwm_generator_set_actions_on_compare_event();
+    // setting the two actions one at a time works on every version.
+    mcpwm_generator_action_t up = inverted ? MCPWM_GEN_ACTION_HIGH : MCPWM_GEN_ACTION_LOW;
+    mcpwm_generator_action_t down = inverted ? MCPWM_GEN_ACTION_LOW : MCPWM_GEN_ACTION_HIGH;
+    esp_err_t err = mcpwm_generator_set_action_on_compare_event(gena,
+                      MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, cmpa, up));
+    if (err != ESP_OK) return err;
+    return mcpwm_generator_set_action_on_compare_event(gena,
+                      MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_DOWN, cmpa, down));
 }
 
 

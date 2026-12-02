@@ -15,6 +15,15 @@
 #error SimpleFOC: ESP-IDF version 4 or lower detected. Please update to ESP-IDF 5.x and Arduino-esp32 3.0 (or higher)
 #endif
 
+// Number of MCPWM groups on this chip: 2 on the ESP32 and ESP32-S3, 4 on the ESP32-S31.
+// ESP-IDF 5.x calls it SOC_MCPWM_GROUPS; ESP-IDF 6.x moved it to the low-level driver.
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+  #include "hal/mcpwm_ll.h"
+  #define SIMPLEFOC_MCPWM_GROUPS MCPWM_LL_GET(GROUP_NUM)
+#else
+  #define SIMPLEFOC_MCPWM_GROUPS SOC_MCPWM_GROUPS
+#endif
+
 #ifndef SIMPLEFOC_ESP32_HW_DEADTIME
   #define SIMPLEFOC_ESP32_HW_DEADTIME true // TODO: Change to false when sw-deadtime & phase_state is approved ready for general use.
 #endif
