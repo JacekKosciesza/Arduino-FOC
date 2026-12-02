@@ -239,7 +239,9 @@ int _findBestGroup(int no_pins, long pwm_freq, int* group, int* timer){
     }
     // third best option is half pwms per group
     int half_no_pins = (int)no_pins/2;
-    if(_hasAvailablePins(0,half_no_pins) && _hasAvailablePins(1 ,half_no_pins)){
+    // Splitting uses groups 0 and 1 only (see the group_id = 2 marker in esp32_mcpwm_mcu.cpp,
+    // which would collide with a real group 2 on chips with four groups, such as the S31).
+    if(SIMPLEFOC_MCPWM_GROUPS >= 2 && _hasAvailablePins(0,half_no_pins) && _hasAvailablePins(1 ,half_no_pins)){
       return 2;
     }
   }
@@ -286,7 +288,7 @@ void* _configure6PWMPinsMCPWM(long pwm_frequency, int mcpwm_group, int timer_no,
     .group_id = mcpwm_group
   };
 
-  mcpwm_timer_config_t pwm_config;
+  mcpwm_timer_config_t pwm_config = {};
   pwm_config.group_id = mcpwm_group;
   pwm_config.clk_src = MCPWM_TIMER_CLK_SRC_DEFAULT;
   pwm_config.resolution_hz = _PWM_TIMEBASE_RESOLUTION_HZ;
@@ -417,7 +419,7 @@ void* _configurePinsMCPWM(long pwm_frequency, int mcpwm_group, int timer_no, int
   bool shared_timer = false;
   // check if timer is configured
   if (timers[mcpwm_group][timer_no] == NULL){
-    mcpwm_timer_config_t pwm_config;
+    mcpwm_timer_config_t pwm_config = {};
     pwm_config.group_id = mcpwm_group;
     pwm_config.clk_src = MCPWM_TIMER_CLK_SRC_DEFAULT;
     pwm_config.resolution_hz = _PWM_TIMEBASE_RESOLUTION_HZ;

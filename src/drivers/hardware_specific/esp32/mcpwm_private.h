@@ -22,7 +22,7 @@
 #include "esp_heap_caps.h"
 #include "esp_pm.h"
 #include "soc/soc_caps.h"
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0)
 #include "hal/mcpwm_ll.h"
 #endif
 #include "hal/mcpwm_hal.h"
@@ -41,8 +41,14 @@ typedef struct mcpwm_gpio_fault_t mcpwm_gpio_fault_t;
 typedef struct mcpwm_gpio_sync_src_t mcpwm_gpio_sync_src_t;
 typedef struct mcpwm_timer_sync_src_t mcpwm_timer_sync_src_t;
 
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
-// ESP-IDF 6.x (arduino-esp32 4.x). Copied from
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0) && ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 1, 0)
+// ESP-IDF 6.0.x has a third layout (intr_priority still in the group, not the timer).
+// It is not copied here, so refuse to build rather than guess.
+#error "SimpleFOC: ESP-IDF 6.0.x is not supported by the ESP32 MCPWM driver; use arduino-esp32 4.x (ESP-IDF 6.1) or 3.x (ESP-IDF 5.x)"
+#endif
+
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0)
+// ESP-IDF 6.1 (arduino-esp32 4.x). Copied from
 // https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_driver_mcpwm/src/mcpwm_private.h
 // The SOC_MCPWM_*_PER_GROUP constants are gone; the counts now come from the low-level driver.
 struct mcpwm_group_t {
@@ -90,8 +96,8 @@ struct mcpwm_timer_t {
     mcpwm_timer_fsm_t fsm;  // driver FSM
     portMUX_TYPE spinlock;  // spin lock
     intr_handle_t intr;     // interrupt handle
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
-    // NEW IN ESP-IDF 6.x. Without it every field below sits 4 bytes off, and
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0)
+    // NEW IN ESP-IDF 6.1. Without it every field below sits 4 bytes off, and
     // on_full / user_data writes land in the wrong place: it compiles, then misbehaves.
     int intr_priority;      // interrupt priority used by this timer
 #endif

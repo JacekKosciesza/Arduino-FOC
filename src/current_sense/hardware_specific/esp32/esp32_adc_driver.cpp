@@ -186,6 +186,15 @@ uint16_t IRAM_ATTR adcRead(uint8_t pin){
 bool IRAM_ATTR adcInit(uint8_t pin){
     static bool initialized = false;
 
+#if defined(CONFIG_IDF_TARGET_ESP32S31)
+    // arduino-esp32 4.0.0 does not implement analogRead() on the ESP32-S31: it logs an
+    // error and returns 0. Current sensing would then start "successfully" and report
+    // zero current forever. Refuse until a real S31 ADC path exists.
+    SIMPLEFOC_ESP32_CS_DEBUG("ERROR: ESP32-S31 ADC reading is not implemented yet; current sensing unavailable.");
+    (void)pin; (void)initialized;
+    return false;
+#endif
+
     int8_t channel = digitalPinToAnalogChannel(pin);
     if(channel < 0){
         SIMPLEFOC_ESP32_CS_DEBUG("ERROR: Not ADC pin: "+String(pin));
